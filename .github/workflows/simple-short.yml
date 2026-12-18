@@ -1,0 +1,60 @@
+name: Simple Free Short Renderer
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: 'Voiceover script for the vertical video'
+        required: true
+        default: 'Three surprising facts about ancient African engineering. First, Great Zimbabwe was built from massive granite blocks with zero mortar. Second, the walls of Benin were once four times longer than the Great Wall of China. Third, ancient Nubians engineered advanced iron furnaces and pyramid complexes.'
+      voice:
+        description: 'Edge-TTS voice name'
+        required: true
+        default: 'en-US-ChristopherNeural'
+
+jobs:
+  render-short:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Edge-TTS and FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install -q edge-tts
+
+      - name: Generate Voiceover Audio & Subtitles
+        env:
+          SCRIPT_TEXT: ${{ github.event.inputs.script }}
+          VOICE_NAME: ${{ github.event.inputs.voice }}
+        run: |
+          edge-tts \
+            --voice "$VOICE_NAME" \
+            --text "$SCRIPT_TEXT" \
+            --write-media voice.mp3 \
+            --write-subtitles subs.vtt
+
+      - name: Render 1080x1920 Vertical MP4
+        run: |
+          DURATION=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 voice.mp3)
+          ffmpeg -y \
+            -f lavfi -i "color=c=#0f172a:s=1080x1920:d=${DURATION}" \
+            -i voice.mp3 \
+            -vf "subtitles=subs.vtt:force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Alignment=2,MarginV=120'" \
+            -c:v libx264 -preset fast -pix_fmt yuv420p \
+            -c:a aac -b:a 192k \
+            -shortest \
+            short.mp4
+
+      - name: Upload MP4 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: free-short-video
+          path: short.mp4
+          retention-days: 3
+          
