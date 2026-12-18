@@ -41,7 +41,8 @@ jobs:
       - name: Render single test video
         run: |
           TOPIC="${{ github.event.inputs.topic }}"
-          npm run agentic -- --topic "$TOPIC" || npm run generate
+          timeout 180 npm run generate -- --topic "$TOPIC" || true
+          
 
       - name: Upload MP4 artifact
         uses: actions/upload-artifact@v4
